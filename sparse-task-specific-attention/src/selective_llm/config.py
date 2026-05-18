@@ -72,6 +72,7 @@ class TrainConfig:
     log_interval: int = 10
     ckpt_interval: int = 1000
     ckpt_dir: str = "runs"
+    val_steps: int = 20
     wandb_project: str = "selective-llm"
 
 

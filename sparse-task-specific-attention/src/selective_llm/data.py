@@ -264,13 +264,14 @@ def fineweb_iterator(
     device: str,
     rank: int = 0,
     world_size: int = 1,
+    split: str = "train",
 ) -> Iterator[tuple[torch.Tensor, torch.Tensor]]:
     """train.py adapter for the FineWeb-Edu data path.
 
     `rank` and `world_size` are forwarded to PackedShardDataset so each
     DDP rank reads a disjoint stride of shards.
     """
-    manifest = Path(cfg.data.shard_dir) / "manifest_train.json"
+    manifest = Path(cfg.data.shard_dir) / f"manifest_{split}.json"
     if not manifest.exists():
         raise FileNotFoundError(
             f"No FineWeb-Edu shards at {manifest}. "
