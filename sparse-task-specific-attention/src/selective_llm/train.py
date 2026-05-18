@@ -145,7 +145,24 @@ def autocast_ctx(precision: str, device: str):
     )
 
 
+
+# ---------- evaluate ----------
+
+@torch.no_grad()
+def evaluate(model: nn.Module, val_batches: Iterator[tuple[torch.Tensor, torch.Tensor]], device: str, val_steps: int, precision: str) -> float:
+    model.eval()
+    total_loss = 0.0
+    for _ in range(val_steps):
+        tokens, targets = next(val_batches)
+        with autocast_ctx(precision, device):
+            _, loss = model(tokens, targets)
+        total_loss += loss.item()
+    model.train()
+    return total_loss / max(1, val_steps)
+
+
 # ---------- main ----------
+
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser()
@@ -217,32 +234,49 @@ def main() -> None:
     # Data iterator.
     if args.data == "synthetic":
         batches = synthetic_batches(cfg, device)
+        val_batches = synthetic_batches(cfg, device)
     else:
         batches = fineweb_batches(cfg, device, rank=rank, world_size=world_size)
+        # Using a fixed seed for validation batches iterator
+        val_cfg = load_config(args.config)
+        val_cfg.train.seed = 2026
+        val_batches = fineweb_batches(val_cfg, device, rank=rank, world_size=world_size, split="val")
 
     model.train()
     t_total = time.time()
     t_log = t_total
     log_step_anchor = start_step - 1
 
+    from contextlib import nullcontext
+
     for step in range(start_step, cfg.optim.max_steps + 1):
         lr = cosine_warmup_lr(step, cfg.optim)
         for g in optim.param_groups:
             g["lr"] = lr
 
-        tokens, targets = next(batches)
-        with autocast_ctx(cfg.train.precision, device):
-            _, loss = model(tokens, targets)
-
         optim.zero_grad(set_to_none=True)
+
+        for micro_step in range(cfg.train.grad_accum):
+            tokens, targets = next(batches)
+            is_last_micro_step = (micro_step == cfg.train.grad_accum - 1)
+            sync_context = model.no_sync() if (ddp and not is_last_micro_step) else nullcontext()
+
+            with sync_context:
+                with autocast_ctx(cfg.train.precision, device):
+                    _, loss = model(tokens, targets)
+                    scaled_loss = loss / cfg.train.grad_accum
+
+                if scaler is not None:
+                    scaler.scale(scaled_loss).backward()
+                else:
+                    scaled_loss.backward()
+
         if scaler is not None:
-            scaler.scale(loss).backward()
             scaler.unscale_(optim)
             grad_norm = torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.optim.grad_clip)
             scaler.step(optim)
             scaler.update()
         else:
-            loss.backward()
             grad_norm = torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.optim.grad_clip)
             optim.step()
 
@@ -250,7 +284,7 @@ def main() -> None:
             now = time.time()
             dt = max(1e-9, now - t_log)
             steps_done = step - log_step_anchor
-            tokens_in_window = steps_done * cfg.train.batch_size * cfg.data.seq_len * world_size
+            tokens_in_window = steps_done * cfg.train.grad_accum * cfg.train.batch_size * cfg.data.seq_len * world_size
             tps = tokens_in_window / dt
             rec = {
                 "step": step,
@@ -278,6 +312,18 @@ def main() -> None:
                 wandb.log(rec, step=step)
             t_log = now
             log_step_anchor = step
+
+        if step % cfg.train.eval_interval == 0:
+            val_loss = evaluate(model, val_batches, device, val_steps=getattr(cfg.train, "val_steps", 20), precision=cfg.train.precision)
+            if is_main:
+                val_ppl = math.exp(val_loss)
+                print(f"step {step:6d} val_loss {val_loss:.4f} val_ppl {val_ppl:.4f}")
+                eval_rec = {"step": step, "val_loss": val_loss, "val_ppl": val_ppl}
+                log_f.write(json.dumps(eval_rec) + "\n")
+                log_f.flush()
+                if use_wandb:
+                    import wandb
+                    wandb.log(eval_rec, step=step)
 
         if is_main and step % cfg.train.ckpt_interval == 0:
             ckpt = {
