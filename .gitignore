@@ -1,1 +1,48 @@
+# --- Virtual environments ---
 venv/
+.venv/
+env/
+.env
+ENV/
+*/venv/
+*/.venv/
+
+# --- Python caches / build ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.ipynb_checkpoints/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# --- Model artifacts / large binaries ---
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.onnx.data
+*.safetensors
+*.bin
+*.h5
+
+# --- Experiment tracking / logs ---
+wandb/
+runs/
+lightning_logs/
+*.log
+
+# --- Datasets / large data dumps ---
+*.pkl
+*.pkl.gz
+
+# --- OS / editor junk ---
+.DS_Store
+._*
+Thumbs.db
+*.swp
+*~

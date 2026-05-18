@@ -1,0 +1,54 @@
+# 320M model with Selective Attention enabled.
+# Architecturally identical to base_320m.yaml; only the SA toggle differs.
+
+model:
+  vocab_size: 50257
+  d_model: 1024
+  n_layers: 24
+  n_heads: 16
+  n_kv_heads: 4
+  d_ff_mult: 2.6666666666666665
+  max_seq_len: 2048
+  rope_theta: 10000.0
+  rmsnorm_eps: 1.0e-5
+  tie_embeddings: true
+  init_std: 0.02
+
+selective_attention:
+  enabled: true            # <-- the only difference vs base_320m.yaml
+  force_disabled: false
+  selector_head: 0
+
+data:
+  dataset: HuggingFaceFW/fineweb-edu
+  dataset_config: sample-10BT
+  tokenizer: gpt2
+  seq_len: 2048
+  shard_dir: data/shards
+  shard_size_tokens: 100000000
+  num_workers: 4
+
+optim:
+  optimizer: adamw
+  lr: 3.0e-4
+  beta1: 0.9
+  beta2: 0.95
+  eps: 1.0e-8
+  weight_decay: 0.1
+  grad_clip: 1.0
+  warmup_steps: 2000
+  max_steps: 50000
+  min_lr_ratio: 0.1
+
+train:
+  run_name: base_320m_sa
+  seed: 42
+  batch_size: 16
+  grad_accum: 16
+  precision: bf16
+  compile: false           # SA path uses cumsum; enable compile only after benchmarking
+  eval_interval: 2000
+  log_interval: 20
+  ckpt_interval: 2000
+  ckpt_dir: runs
+  wandb_project: selective-llm

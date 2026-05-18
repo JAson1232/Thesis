@@ -1,0 +1,57 @@
+# Smoke test config: small, GPT-2 BPE.
+# Embedding dominates at this scale (GPT-2's 50k vocab × 256 d_model ≈ 12.9M),
+# so the total lands at ~15.7M, not literally 10M. The transformer body itself
+# is ~2.8M ("the smoke" part); the embedding stays at full size so the data
+# pipeline and tokenizer are exercised exactly as in the 320M run.
+
+model:
+  vocab_size: 50257
+  d_model: 256
+  n_layers: 4
+  n_heads: 8
+  n_kv_heads: 2
+  d_ff_mult: 2.6666666666666665   # 8/3
+  max_seq_len: 1024
+  rope_theta: 10000.0
+  rmsnorm_eps: 1.0e-5
+  tie_embeddings: true
+  init_std: 0.02
+
+selective_attention:
+  enabled: false
+  force_disabled: false
+  selector_head: 0
+
+data:
+  dataset: HuggingFaceFW/fineweb-edu
+  dataset_config: sample-10BT
+  tokenizer: gpt2
+  seq_len: 1024
+  shard_dir: data/shards
+  shard_size_tokens: 100000000
+  num_workers: 2
+
+optim:
+  optimizer: adamw
+  lr: 6.0e-4
+  beta1: 0.9
+  beta2: 0.95
+  eps: 1.0e-8
+  weight_decay: 0.1
+  grad_clip: 1.0
+  warmup_steps: 100
+  max_steps: 1000
+  min_lr_ratio: 0.1
+
+train:
+  run_name: smoke
+  seed: 42
+  batch_size: 4
+  grad_accum: 1
+  precision: fp16
+  compile: false
+  eval_interval: 500
+  log_interval: 10
+  ckpt_interval: 500
+  ckpt_dir: runs
+  wandb_project: selective-llm
