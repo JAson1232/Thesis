@@ -1,0 +1,33 @@
+# requirements.txt — Spectral LoRA experiments
+# (lora_memory_sweep.py, spectral_lora.py [GPT-2], spectral_lora_pythia.py [Pythia/GPT-NeoX])
+#
+# ---------------------------------------------------------------------------
+# IMPORTANT — Blackwell GPU (RTX PRO 4500, compute capability sm_120):
+# torch AND torchvision must come from the CUDA 12.8 wheel index, otherwise you
+# get "no kernel image is available for execution on the device". Install with:
+#
+#   pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu128
+#
+# Keep torch and torchvision from the SAME index/build, or transformers fails to
+# import with "operator torchvision::nms does not exist".
+#
+# Modes analyze / trajectory / verify / diagnose run on CPU; compare needs CUDA.
+# ---------------------------------------------------------------------------
+
+--extra-index-url https://download.pytorch.org/whl/cu128
+
+# --- core (required) ---
+torch>=2.7.0            # >=2.7 ships sm_120 (Blackwell) kernels; use the cu128 build
+torchvision>=0.22.0     # only because transformers imports it eagerly; must match torch's build
+transformers>=4.46,<4.50  # GPT-2 + GPT-NeoX/Pythia; pairs cleanly with torch>=2.7
+numpy>=1.26             # allocation math (works with numpy 2.x)
+datasets>=2.19          # wikitext-2-raw-v1 loading (hardcoded-text fallback if absent)
+
+# --- optional: experiment tracking (spectral_lora_pythia.py --wandb) ---
+wandb>=0.17
+
+# --- optional: only for spectral_lora_pythia.py --load-4bit (Pythia >=1b, QLoRA-style) ---
+# bitsandbytes needs a CUDA 12.8 / sm_120 build; accelerate is required by the
+# quantized device_map load path. The script falls back to bf16 if these are absent.
+accelerate>=0.30
+bitsandbytes>=0.45.0
